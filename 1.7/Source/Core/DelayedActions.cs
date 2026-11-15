@@ -75,10 +75,10 @@ public class DelayedActions : MonoBehaviour
     //  每幀的主執行緒工作
     // ════════════════════════════════════════════════════════════════
 
-    // MA0038/S2325: Unity 只會對執行個體呼叫 Update 訊息，不能改成 static。
-#pragma warning disable MA0038, S2325
+    // MA0038/S2325/CA1822: Unity 只會對執行個體呼叫 Update 訊息，不能改成 static。
+#pragma warning disable MA0038, S2325, CA1822
     public void Update()
-#pragma warning restore MA0038, S2325
+#pragma warning restore MA0038, S2325, CA1822
     {
         // 在主執行緒排空背景執行緒累積的日誌，避免背景緒直接呼叫非執行緒安全的 Verse.Log
         FGLLog.FlushPending();

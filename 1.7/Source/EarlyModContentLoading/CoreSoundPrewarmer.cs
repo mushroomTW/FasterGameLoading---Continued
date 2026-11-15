@@ -33,7 +33,7 @@ internal static class CoreSoundPrewarmer
             FGLLog.Message("Core sound prewarm skipped: Resources.TryLoadFileBackedResource not found.");
             return;
         }
-        var load = (Func<string, Type, UnityEngine.Object>)method.CreateDelegate(typeof(Func<string, Type, UnityEngine.Object>));
+        var load = method.CreateDelegate<Func<string, Type, UnityEngine.Object>>();
 
         Task.Factory.StartNew(() => Run(load), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }

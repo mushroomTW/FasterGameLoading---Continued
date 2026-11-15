@@ -25,7 +25,7 @@ public static class PngUtils
     }
 
     // 從 PNG 檔案串流讀取 IHDR chunk 中的寬高。
-    private static bool TryReadPngDimensions(Stream stream, ref int width, ref int height)
+    private static bool TryReadPngDimensions(FileStream stream, ref int width, ref int height)
     {
         stream.Position = 0;
         var header = new byte[24];

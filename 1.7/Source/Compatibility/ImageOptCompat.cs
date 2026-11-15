@@ -101,8 +101,10 @@ public static class ImageOptCompat
         var sourcePath = StripCacheExtension(cachePath);
         if (sourcePath == null) return false;
 
-        return new[] { ".png", ".jpg", ".jpeg" }.Any(ext => File.Exists(sourcePath + ext));
+        return SourceImageExtensions.Any(ext => File.Exists(sourcePath + ext));
     }
+
+    private static readonly string[] SourceImageExtensions = [".png", ".jpg", ".jpeg"];
 
     // 快取種類單次分派：長後綴必須優先判斷（.dds.zstd 結尾亦符合 .dds 結尾）。
     private enum DdsCacheKind

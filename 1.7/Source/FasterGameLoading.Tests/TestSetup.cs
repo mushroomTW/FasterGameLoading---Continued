@@ -328,7 +328,7 @@ public class TestSetup
     /// 版本相符由 <see cref="IsCompatibleGameAssembly"/> 檢查：RimWorld 1.6 與 1.7 共用同一個
     /// Steam 安裝目錄，若誤載 1.6 的 Assembly-CSharp 會讓測試以另一個版本通過而掩蓋問題。
     /// </summary>
-    private static IReadOnlyList<string> ResolveSearchDirectories()
+    private static List<string> ResolveSearchDirectories()
     {
         var dirs = new List<string>();
 

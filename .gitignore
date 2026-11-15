@@ -30,7 +30,11 @@ obj/
 # 測試產物
 TestResults/
 coverage.xml
+coverage.cobertura.xml
 *.coverage
+
+# SonarQube 掃描工作目錄
+.sonarqube/
 
 # 本機建置/測試產生的偵錯符號
 *.pdb

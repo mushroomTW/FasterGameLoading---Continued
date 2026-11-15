@@ -22,9 +22,12 @@ public class EarlyModContentLoader
     // ReloadContentInt 在遊戲 Assembly-CSharp 中是 private，直接呼叫會觸發 JIT 的可見性驗證
     // (MethodAccessException)。提早載入需在遊戲正式流程前觸發內容重載，故經由反射呼叫；
     // 運行時遊戲 DLL 中的 Harmony 攔截 (ModContentPack_ReloadContentInt_Patch) 對反射呼叫同樣生效。
+    // S3011: 刻意繞過可見性；目標是遊戲固定的內部方法，不接受外部輸入，沒有安全疑慮。
+#pragma warning disable S3011
     private static readonly MethodInfo ReloadContentIntMethod = typeof(ModContentPack).GetMethod(
         "ReloadContentInt",
         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+#pragma warning restore S3011
 
     // 經由反射呼叫 ModContentPack.ReloadContentInt(false)，繞過 private 的可見性驗證。
     private static void InvokeReloadContentInt(ModContentPack mod)

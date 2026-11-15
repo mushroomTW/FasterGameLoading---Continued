@@ -24,12 +24,13 @@ public class FasterGameLoadingSettings : ModSettings
     /// "earlyModContentLoading" 反射讀取此欄位值，若改為 PascalCase 將導致其
     /// 無法顯示本模組的額外進度條。
     /// </summary>
-    // MA0069/S1104: 必須維持為公開靜態欄位。loading-progress 以
+    // MA0069/S1104/S2223/CA2211: 必須維持為公開、可寫的靜態欄位。loading-progress 以
     // AccessTools.Field("earlyModContentLoading") 反射讀取；改成屬性後只會留下
     // 編譯器產生的 <earlyModContentLoading>k__BackingField，該反射查詢會失敗。
-#pragma warning disable MA0069, S1104
+    // 設定頁面也需要寫入此值，因此不能改成 const 或 readonly。
+#pragma warning disable MA0069, S1104, S2223, CA2211
     public static bool earlyModContentLoading = true;
-#pragma warning restore MA0069, S1104
+#pragma warning restore MA0069, S1104, S2223, CA2211
 
     /// <summary>
     /// 把靜態圖集裁到實際用到的高度（預設開啟）；重新啟動遊戲後生效。

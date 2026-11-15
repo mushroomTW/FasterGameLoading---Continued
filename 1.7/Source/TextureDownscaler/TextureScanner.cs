@@ -43,15 +43,20 @@ public class TextureScanner
 
             foreach (var lifeStage in pawnKind.lifeStages)
             {
-                if (lifeStage.bodyGraphicData != null && IsSmallDrawSize(lifeStage.bodyGraphicData))
-                {
-                    AddEntry(pawnKind.race, lifeStage.bodyGraphicData.Graphic);
-                    if (lifeStage.dessicatedBodyGraphicData != null && IsSmallDrawSize(lifeStage.dessicatedBodyGraphicData))
-                    {
-                        AddEntry(pawnKind.race, lifeStage.dessicatedBodyGraphicData.Graphic);
-                    }
-                }
+                AddLifeStageEntries(pawnKind.race, lifeStage);
             }
+        }
+    }
+
+    // 登錄單一生命階段的身體圖形；乾屍圖形只在身體圖形符合尺寸條件時一併登錄。
+    private void AddLifeStageEntries(ThingDef race, PawnKindLifeStage lifeStage)
+    {
+        if (lifeStage.bodyGraphicData == null || !IsSmallDrawSize(lifeStage.bodyGraphicData)) return;
+
+        AddEntry(race, lifeStage.bodyGraphicData.Graphic);
+        if (lifeStage.dessicatedBodyGraphicData != null && IsSmallDrawSize(lifeStage.dessicatedBodyGraphicData))
+        {
+            AddEntry(race, lifeStage.dessicatedBodyGraphicData.Graphic);
         }
     }
 

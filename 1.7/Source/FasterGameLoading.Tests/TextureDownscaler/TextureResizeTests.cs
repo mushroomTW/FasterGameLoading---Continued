@@ -9,9 +9,9 @@ public class TextureResizeTests
     [Test]
     public void TextureType_EnumValuesExist()
     {
-        Assert.That(Enum.IsDefined(typeof(TextureResize.TextureType), TextureResize.TextureType.Building), Is.True);
-        Assert.That(Enum.IsDefined(typeof(TextureResize.TextureType), TextureResize.TextureType.Pawn), Is.True);
-        Assert.That(Enum.IsDefined(typeof(TextureResize.TextureType), TextureResize.TextureType.Weapon), Is.True);
+        Assert.That(Enum.IsDefined(TextureResize.TextureType.Building), Is.True);
+        Assert.That(Enum.IsDefined(TextureResize.TextureType.Pawn), Is.True);
+        Assert.That(Enum.IsDefined(TextureResize.TextureType.Weapon), Is.True);
     }
 
     [Test]

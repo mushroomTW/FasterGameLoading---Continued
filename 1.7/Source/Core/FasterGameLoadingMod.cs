@@ -71,7 +71,7 @@ public class FasterGameLoadingMod : Mod
             // 此時預熱才能讓 XML 解析階段大量的完整型別名稱查詢直接命中。
             GenTypes_GetTypeInAnyAssemblyInt_Patch.WarmupFullNames(TypeLookupCache.SearchAssemblies());
         }
-        harmony.PatchAll();
+        harmony.PatchAll(typeof(FasterGameLoadingMod).Assembly);
         HyperdriveCompat.PatchLoadModXML(harmony, HyperdriveCompat.FindModType());
         ImageOptEarlyLoadCoordinator.TryInstall();
 
@@ -87,7 +87,7 @@ public class FasterGameLoadingMod : Mod
             try
             {
                 SoundStarter_Patch.ResetUnpatchedStatus();
-                harmony.PatchCategory("SoundStarter");
+                harmony.PatchCategory(typeof(FasterGameLoadingMod).Assembly, "SoundStarter");
             }
             catch (System.InvalidOperationException)
             {

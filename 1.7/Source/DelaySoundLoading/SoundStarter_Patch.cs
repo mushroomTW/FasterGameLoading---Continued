@@ -84,7 +84,7 @@ internal static class SoundStarter_Patch
         unpatched = true;
         try
         {
-            FasterGameLoadingMod.harmony?.UnpatchCategory("SoundStarter");
+            FasterGameLoadingMod.harmony?.UnpatchCategory(typeof(FasterGameLoadingMod).Assembly, "SoundStarter");
         }
         catch (Exception ex)
         {

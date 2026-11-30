@@ -220,6 +220,75 @@ namespace FasterGameLoading.Tests.DelaySoundLoading
         private static bool ThrowingUnpatchCategoryPrefix() =>
             throw new InvalidOperationException("Simulated UnpatchCategory failure for testing");
 
+        private static int patchCategoryCalls;
+
+        private static bool CountingPatchCategoryPrefix()
+        {
+            patchCategoryCalls++;
+            return false;
+        }
+
+        [Test]
+        public void EnsurePatched_WhenAlreadyPatched_DoesNotCallPatchCategory()
+        {
+            var patchCategoryMethod = AccessTools.Method(
+                typeof(Harmony),
+                nameof(Harmony.PatchCategory),
+                new[] { typeof(string) });
+            var metaHarmony = new Harmony("FasterGameLoadingMod.SoundStarter_PatchTests.EnsurePatched.1");
+            patchCategoryCalls = 0;
+            metaHarmony.Patch(patchCategoryMethod, prefix: new HarmonyMethod(
+                AccessTools.Method(typeof(SoundStarter_PatchTests), nameof(CountingPatchCategoryPrefix))));
+            try
+            {
+                Assert.That((bool)unpatchedField.GetValue(null), Is.False);
+                SoundStarter_Patch.EnsurePatched(new Harmony("FasterGameLoadingMod.SoundStarter_PatchTests.Target"));
+                Assert.That(patchCategoryCalls, Is.EqualTo(0));
+            }
+            finally
+            {
+                metaHarmony.UnpatchAll("FasterGameLoadingMod.SoundStarter_PatchTests.EnsurePatched.1");
+            }
+        }
+
+        [Test]
+        public void EnsurePatched_AfterUnpatch_RePatchesOnceAndResetsFlag()
+        {
+            var patchCategoryMethod = AccessTools.Method(
+                typeof(Harmony),
+                nameof(Harmony.PatchCategory),
+                new[] { typeof(string) });
+            var metaHarmony = new Harmony("FasterGameLoadingMod.SoundStarter_PatchTests.EnsurePatched.2");
+            patchCategoryCalls = 0;
+            metaHarmony.Patch(patchCategoryMethod, prefix: new HarmonyMethod(
+                AccessTools.Method(typeof(SoundStarter_PatchTests), nameof(CountingPatchCategoryPrefix))));
+            try
+            {
+                SoundStarter_Patch.Unpatch();
+                Assert.That((bool)unpatchedField.GetValue(null), Is.True);
+
+                var testHarmony = new Harmony("FasterGameLoadingMod.SoundStarter_PatchTests.Target");
+                SoundStarter_Patch.EnsurePatched(testHarmony);
+                Assert.That(patchCategoryCalls, Is.EqualTo(1));
+                Assert.That((bool)unpatchedField.GetValue(null), Is.False);
+
+                SoundStarter_Patch.EnsurePatched(testHarmony);
+                Assert.That(patchCategoryCalls, Is.EqualTo(1));
+            }
+            finally
+            {
+                metaHarmony.UnpatchAll("FasterGameLoadingMod.SoundStarter_PatchTests.EnsurePatched.2");
+            }
+        }
+
+        [Test]
+        public void EnsurePatched_WithNullHarmony_DoesNotThrowAndKeepsUnpatched()
+        {
+            SoundStarter_Patch.Unpatch();
+            Assert.DoesNotThrow(() => SoundStarter_Patch.EnsurePatched(null));
+            Assert.That((bool)unpatchedField.GetValue(null), Is.True);
+        }
+
         [Test]
         public void Unpatch_WhenUnpatchCategoryThrows_CatchesExceptionAndStillMarksUnpatched()
         {

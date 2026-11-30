@@ -1,19 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using HarmonyLib;
-using RimWorld.IO;
 using Verse;
 
 namespace FasterGameLoading
 {
     internal static class TranslationInjector
     {
-        // 原版 LoadedLanguage.LoadFromFile_Keyed 為 private，直接呼叫會觸發 MethodAccessException，故經由委派呼叫。
-        private static readonly Action<LoadedLanguage, VirtualFile, string> LoadFromFileKeyed =
-            AccessTools.MethodDelegate<Action<LoadedLanguage, VirtualFile, string>>(
-                AccessTools.Method(typeof(LoadedLanguage), "LoadFromFile_Keyed"));
-
         /// <summary>
         /// 手動注入來自 1.6/LanguageData/ 資料夾的翻譯 Key。
         ///
@@ -85,7 +78,8 @@ namespace FasterGameLoading
             }
         }
 
-        // 交由原版 LoadedLanguage.LoadFromFile_Keyed 解析（\n 跳脫、佔位值、重複 Key 與解析錯誤皆照原版處理）。
+        // 直接以原版 DirectXmlLoaderSimple.ValuesFromXmlFile 解析（\n 跳脫、佔位值、重複 Key 與解析錯誤皆比照原版），
+        // 不再暫時替換 language.keyedReplacements，避免重入時讀到空字典；此方法直接寫入非執行緒安全的字典，須在主執行緒呼叫。
         internal static void LoadKeyedTranslationsFromFile(string filePath, LoadedLanguage language)
         {
             string contents;
@@ -100,23 +94,52 @@ namespace FasterGameLoading
                 return;
             }
 
-            // 原版以 SetOrAdd 覆寫；注入發生在其他模組載入之後，先載入到暫存字典，只補上不存在的 Key，等同原版「後載入者優先」
-            var existing = language.keyedReplacements;
-            language.keyedReplacements = new Dictionary<string, LoadedLanguage.KeyedReplacement>(StringComparer.Ordinal);
+            var parsed = new Dictionary<string, string>(StringComparer.Ordinal);
+            var lineNumbers = new Dictionary<string, int>(StringComparer.Ordinal);
             try
             {
-                var file = AbstractFilesystem.GetDirectory(Path.GetDirectoryName(filePath)).GetFile(Path.GetFileName(filePath));
-                LoadFromFileKeyed(language, file, contents);
-            }
-            finally
-            {
-                var loaded = language.keyedReplacements;
-                language.keyedReplacements = existing;
-                foreach (var pair in loaded)
+                foreach (var item in DirectXmlLoaderSimple.ValuesFromXmlFile(contents))
                 {
-                    if (!existing.ContainsKey(pair.Key))
-                        existing[pair.Key] = pair.Value;
+                    if (parsed.ContainsKey(item.key))
+                    {
+                        language.loadErrors?.Add($"Duplicate keyed translation key: {item.key} in language {language.folderName}");
+                        continue;
+                    }
+                    parsed.Add(item.key, item.value);
+                    lineNumbers.Add(item.key, item.lineNumber);
                 }
+            }
+            catch (Exception ex)
+            {
+                // 比照原版：記入 loadErrors 並標記解析錯誤，整個檔案不注入
+                language.loadErrors?.Add($"Exception loading from translation file {filePath}: {ex}");
+                language.anyKeyedReplacementsXmlParseError = true;
+                language.lastKeyedReplacementsXmlParseErrorInFile = Path.GetFileName(filePath);
+                return;
+            }
+
+            var fileName = Path.GetFileName(filePath);
+            // 注入發生在其他模組載入之後，只補上不存在的 Key，等同原版「後載入者優先」
+            foreach (var pair in parsed)
+            {
+                if (language.keyedReplacements.ContainsKey(pair.Key))
+                    continue;
+
+                string text = pair.Value; // ValuesFromXmlFile 已處理 \n 跳脫
+                var replacement = new LoadedLanguage.KeyedReplacement
+                {
+                    key = pair.Key,
+                    value = text,
+                    fileSource = fileName,
+                    fileSourceFullPath = filePath,
+                    fileSourceLine = lineNumbers[pair.Key],
+                };
+                if (string.Equals(text, "TODO", StringComparison.Ordinal))
+                {
+                    replacement.isPlaceholder = true;
+                    replacement.value = string.Empty;
+                }
+                language.keyedReplacements[pair.Key] = replacement;
             }
         }
     }

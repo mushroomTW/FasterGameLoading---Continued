@@ -1,4 +1,5 @@
-﻿using NUnit.Framework;
+﻿using System.Reflection;
+using NUnit.Framework;
 using UnityEngine;
 
 namespace FasterGameLoading.Tests.StaticAtlasOptimizations
@@ -56,6 +57,64 @@ namespace FasterGameLoading.Tests.StaticAtlasOptimizations
             Assert.That(rescaled.width, Is.EqualTo(rect.width));
             Assert.That(rescaled.y * 4352f, Is.EqualTo(1000f).Within(0.001f));
             Assert.That(rescaled.height * 4352f, Is.EqualTo(64f).Within(0.001f));
+        }
+
+        [Test]
+        public void Finalizer_WhenPrefixDidNotRunOrDepthIsZero_NeverGoesNegative()
+        {
+            var depthField = typeof(StaticTextureAtlas_CalcRectsForAtlasNew_Patch)
+                .GetField("depth", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(depthField, Is.Not.Null);
+
+            int previousDepth = (int)depthField.GetValue(null);
+            try
+            {
+                depthField.SetValue(null, 0);
+                StaticTextureAtlas_CalcRectsForAtlasNew_Patch.Finalizer(__state: false);
+                Assert.That((int)depthField.GetValue(null), Is.EqualTo(0));
+
+                depthField.SetValue(null, 1);
+                StaticTextureAtlas_CalcRectsForAtlasNew_Patch.Finalizer(__state: false);
+                Assert.That((int)depthField.GetValue(null), Is.EqualTo(1));
+
+                StaticTextureAtlas_CalcRectsForAtlasNew_Patch.Finalizer(__state: true);
+                Assert.That((int)depthField.GetValue(null), Is.EqualTo(0));
+            }
+            finally
+            {
+                depthField.SetValue(null, previousDepth);
+            }
+        }
+
+        [Test]
+        public void PrefixAndFinalizer_TrackNestedRecursionDepth()
+        {
+            var depthField = typeof(StaticTextureAtlas_CalcRectsForAtlasNew_Patch)
+                .GetField("depth", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(depthField, Is.Not.Null);
+
+            int previousDepth = (int)depthField.GetValue(null);
+            try
+            {
+                depthField.SetValue(null, 0);
+                StaticTextureAtlas_CalcRectsForAtlasNew_Patch.Prefix(out bool outerEntered);
+                Assert.That(outerEntered, Is.True);
+                Assert.That((int)depthField.GetValue(null), Is.EqualTo(1));
+
+                StaticTextureAtlas_CalcRectsForAtlasNew_Patch.Prefix(out bool innerEntered);
+                Assert.That(innerEntered, Is.True);
+                Assert.That((int)depthField.GetValue(null), Is.EqualTo(2));
+
+                StaticTextureAtlas_CalcRectsForAtlasNew_Patch.Finalizer(innerEntered);
+                Assert.That((int)depthField.GetValue(null), Is.EqualTo(1));
+
+                StaticTextureAtlas_CalcRectsForAtlasNew_Patch.Finalizer(outerEntered);
+                Assert.That((int)depthField.GetValue(null), Is.EqualTo(0));
+            }
+            finally
+            {
+                depthField.SetValue(null, previousDepth);
+            }
         }
     }
 }

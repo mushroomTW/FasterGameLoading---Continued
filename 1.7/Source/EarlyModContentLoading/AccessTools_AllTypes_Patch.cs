@@ -123,10 +123,18 @@ public static class AccessTools_AllTypes_Patch
     }
 
     // 列舉＋lock＋賦值的共用後端：三處快取寫入（主執行緒列舉、背景列舉、快取失效重建）皆經由此處。
+    // 在 lock 內再次確認是否已有較新或同版本的快取（組件數與動態型別數只增不減），避免較晚完成的背景預熱以舊快照覆寫主執行緒已建立的新快取。
+    // 寫入順序：清單 → 組件數 → 動態型別數；Prefix 無鎖快速路徑以相反順序讀取，看到新計數即保證看到新清單。
     private static void StoreTypes(List<Type> types, int assembliesCount, int dynamicTypeCount)
     {
         lock (typesLock)
         {
+            if (allTypesCached != null
+                && (cachedAssembliesCount > assembliesCount
+                    || (cachedAssembliesCount == assembliesCount && cachedDynamicTypeCount >= dynamicTypeCount)))
+            {
+                return;
+            }
             allTypesCached = types;
             cachedAssembliesCount = assembliesCount;
             cachedDynamicTypeCount = dynamicTypeCount;
@@ -149,8 +157,10 @@ public static class AccessTools_AllTypes_Patch
         int currentDynamicTypeCount = CountDynamicTypes(assemblies);
 
         // double-checked locking
+        // 先讀計數再讀清單（與 StoreTypes 的寫入順序相反），避免把舊清單與新計數配對。
+        bool countsMatch = cachedDynamicTypeCount == currentDynamicTypeCount && cachedAssembliesCount == currentCount;
         var cached = allTypesCached;
-        if (cached != null && cachedAssembliesCount == currentCount && cachedDynamicTypeCount == currentDynamicTypeCount)
+        if (cached != null && countsMatch)
         {
             __result = cached;
             return false;

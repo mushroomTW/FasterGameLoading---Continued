@@ -23,7 +23,11 @@ namespace FasterGameLoading
         // 打包器目前的遞迴深度。烘焙只在主執行緒進行。
         private static int depth;
 
-        public static void Prefix() => depth++;
+        public static void Prefix(out bool __state)
+        {
+            __state = true;
+            depth++;
+        }
 
         public static void Postfix(StaticTextureAtlas __instance, Rect[] __result)
         {
@@ -33,7 +37,13 @@ namespace FasterGameLoading
             }
         }
 
-        public static void Finalizer() => depth--;
+        public static void Finalizer(bool __state)
+        {
+            if (__state)
+            {
+                depth--;
+            }
+        }
 
         // 最上方紋理止於第 <paramref name="usedRows"/> 列時，裁切後的圖集高度。
         public static int TrimmedHeight(int usedRows, int mipCount)
@@ -53,6 +63,16 @@ namespace FasterGameLoading
                 rect.width,
                 Mathf.RoundToInt(rect.height * oldHeight) / (float)newHeight);
 
+        // 把原版頁面的名稱與取樣設定複製到重建的頁面。
+        internal static void CopyPageSettings(Texture2D from, Texture2D to)
+        {
+            to.name = from.name;
+            to.filterMode = from.filterMode;
+            to.wrapMode = from.wrapMode;
+            to.anisoLevel = from.anisoLevel;
+            to.mipMapBias = from.mipMapBias;
+        }
+
         private static void TrimToUsedRows(StaticTextureAtlas atlas, Rect[] rects)
         {
             Texture2D color = atlas.colorTexture;
@@ -71,8 +91,10 @@ namespace FasterGameLoading
             {
                 return;
             }
-            atlas.colorTexture = new Texture2D(color.width, trimmed, color.graphicsFormat, color.mipmapCount,
+            var trimmedPage = new Texture2D(color.width, trimmed, color.graphicsFormat, color.mipmapCount,
                 TextureCreationFlags.MipChain | TextureCreationFlags.DontInitializePixels);
+            CopyPageSettings(color, trimmedPage);
+            atlas.colorTexture = trimmedPage;
             UnityEngine.Object.DestroyImmediate(color);
             for (int i = 0; i < rects.Length; i++)
             {

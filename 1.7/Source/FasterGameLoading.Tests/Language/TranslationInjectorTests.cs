@@ -148,6 +148,20 @@ public class TranslationInjectorTests
         Assert.DoesNotThrow(() => TranslationInjector.InjectTranslations());
     }
 
+    [Test]
+    public void LoadKeyedTranslationsFromFile_PreservesDictionaryReference()
+    {
+        var path = Path.Combine(tempDir, "SameRef.xml");
+        File.WriteAllText(path, "<LanguageData><NewKey>NewVal</NewKey></LanguageData>");
+        var language = CreateLanguage();
+        var originalDict = language.keyedReplacements;
+
+        TranslationInjector.LoadKeyedTranslationsFromFile(path, language);
+
+        Assert.That(language.keyedReplacements, Is.SameAs(originalDict));
+        Assert.That(language.keyedReplacements["NewKey"].value, Is.EqualTo("NewVal"));
+    }
+
     private void WriteKeyed(string folderName, string relativePath, string content)
     {
         var path = Path.Combine(tempDir, folderName, "Keyed", relativePath);

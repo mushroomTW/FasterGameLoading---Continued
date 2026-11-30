@@ -25,7 +25,11 @@ public static class StaticTextureAtlas_CalcRectsForAtlasNew_Patch
     // 打包器目前的遞迴深度。烘焙只在主執行緒進行。
     private static int depth;
 
-    public static void Prefix() => depth++;
+    public static void Prefix(out bool __state)
+    {
+        __state = true;
+        depth++;
+    }
 
     public static void Postfix(StaticTextureAtlas __instance, Rect[] __result)
     {
@@ -35,7 +39,13 @@ public static class StaticTextureAtlas_CalcRectsForAtlasNew_Patch
         }
     }
 
-    public static void Finalizer() => depth--;
+    public static void Finalizer(bool __state)
+    {
+        if (__state)
+        {
+            depth--;
+        }
+    }
 
     /// <summary>
     /// 最上方紋理止於第 <paramref name="usedRows"/> 列時，裁切後的圖集高度。

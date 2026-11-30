@@ -77,6 +77,21 @@ internal static class SoundStarter_Patch
         unpatched = false;
     }
 
+    // 僅在先前曾解除掛載時重新掛載，避免在尚未 Unpatch() 的情況下重複套用 Harmony patch。
+    internal static void EnsurePatched(Harmony harmony)
+    {
+        if (!unpatched || harmony == null) return;
+        try
+        {
+            harmony.PatchCategory(typeof(FasterGameLoadingMod).Assembly, "SoundStarter");
+            unpatched = false;
+        }
+        catch (InvalidOperationException)
+        {
+            // 補丁類別 "SoundStarter" 尚未被註冊或已經被解除補丁 — 靜默跳過
+        }
+    }
+
     // 取消此類別中所有 Harmony patch，恢復正常聲音播放。
     internal static void Unpatch()
     {

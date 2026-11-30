@@ -147,7 +147,7 @@ namespace FasterGameLoading.Tests.EarlyModContentLoading
             }
             while (!ReferenceEquals(previous, result) && ++attempts < 10);
             Assert.That(result, Is.SameAs(previous), "快取應已穩定命中，否則無法驗證動態型別的失效判斷。");
-            Assert.That(result.Any(static t => t.FullName == "FglDynamicGrowth.A"), Is.True);
+            Assert.That(result.Any(static t => string.Equals(t.FullName, "FglDynamicGrowth.A", StringComparison.Ordinal)), Is.True);
             int assemblyCount = AppDomain.CurrentDomain.GetAssemblies().Length;
 
             // 同一動態組件新增型別：組件數不變，快取仍須失效。
@@ -155,7 +155,7 @@ namespace FasterGameLoading.Tests.EarlyModContentLoading
             Assert.That(AppDomain.CurrentDomain.GetAssemblies().Length, Is.EqualTo(assemblyCount));
 
             AccessTools_AllTypes_Patch.Prefix(ref result);
-            Assert.That(result.Any(static t => t.FullName == "FglDynamicGrowth.B"), Is.True,
+            Assert.That(result.Any(static t => string.Equals(t.FullName, "FglDynamicGrowth.B", StringComparison.Ordinal)), Is.True,
                 "原版 AllTypes 每次重新列舉會找到 B，快取不得回傳缺少 B 的舊清單。");
         }
 
@@ -228,6 +228,51 @@ namespace FasterGameLoading.Tests.EarlyModContentLoading
         private static bool Prefix_GetTypesThrows(ref Type[] __result)
         {
             throw new ReflectionTypeLoadException(Array.Empty<Type>(), Array.Empty<Exception>());
+        }
+
+        [Test]
+        public void StoreTypes_DoesNotOverwriteSameCountCache()
+        {
+            var storeMethod = typeof(AccessTools_AllTypes_Patch).GetMethod("StoreTypes", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(storeMethod, Is.Not.Null);
+
+            var firstList = new List<Type> { typeof(string) };
+            var secondList = new List<Type> { typeof(int) };
+            storeMethod.Invoke(null, new object[] { firstList, 10, 2 });
+            storeMethod.Invoke(null, new object[] { secondList, 10, 2 });
+
+            Assert.That(AllTypesCachedField.GetValue(null), Is.SameAs(firstList));
+        }
+
+        [TestCase(9, 5)]
+        [TestCase(10, 1)]
+        public void StoreTypes_DoesNotOverwriteNewerCacheWithOlderSnapshot(int staleAssemblies, int staleDynamicTypes)
+        {
+            var storeMethod = typeof(AccessTools_AllTypes_Patch).GetMethod("StoreTypes", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(storeMethod, Is.Not.Null);
+
+            var newerList = new List<Type> { typeof(string) };
+            var staleList = new List<Type> { typeof(int) };
+            storeMethod.Invoke(null, new object[] { newerList, 10, 2 });
+            storeMethod.Invoke(null, new object[] { staleList, staleAssemblies, staleDynamicTypes });
+
+            Assert.That(AllTypesCachedField.GetValue(null), Is.SameAs(newerList));
+            Assert.That(CachedAssembliesCountField.GetValue(null), Is.EqualTo(10));
+            Assert.That(CachedDynamicTypeCountField.GetValue(null), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void StoreTypes_OverwritesWithNewerSnapshot()
+        {
+            var storeMethod = typeof(AccessTools_AllTypes_Patch).GetMethod("StoreTypes", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(storeMethod, Is.Not.Null);
+
+            var olderList = new List<Type> { typeof(string) };
+            var newerList = new List<Type> { typeof(int) };
+            storeMethod.Invoke(null, new object[] { olderList, 10, 2 });
+            storeMethod.Invoke(null, new object[] { newerList, 10, 3 });
+
+            Assert.That(AllTypesCachedField.GetValue(null), Is.SameAs(newerList));
         }
     }
 }

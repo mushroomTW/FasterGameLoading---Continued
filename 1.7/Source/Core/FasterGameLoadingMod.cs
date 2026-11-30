@@ -61,6 +61,7 @@ public class FasterGameLoadingMod : Mod
 
         // 背景預先解碼原版音效，主執行緒解析音效時直接命中快取
         CoreSoundPrewarmer.Start();
+        Application.quitting += CoreSoundPrewarmer.Cancel;
         StartCleanupInvalidImageOptCaches();
 
         // 背景預載入所有類型，以加速後續的 AccessTools.AllTypes() 呼叫
@@ -78,21 +79,14 @@ public class FasterGameLoadingMod : Mod
         // 註冊執行個體層級的快取清理（在語言切換時由 SessionLifecycle.Raise(LifecyclePhase.LanguageReloading) 觸發）
         SessionLifecycle.On(LifecyclePhase.LanguageReloading, () =>
         {
+            CoreSoundPrewarmer.Cancel();
             if (delayedActions) // 利用 Unity Object 的隱式 bool 轉型檢查，防範 GameObject 銷毀時的異常
             {
                 // 不重啟提早載入：切換語言的重載交給原版流程（見 EarlyModContentLoader.Update 的說明）。
                 delayedActions.StopAllCoroutines();
                 delayedActions.ClearQueues();
             }
-            try
-            {
-                SoundStarter_Patch.ResetUnpatchedStatus();
-                harmony.PatchCategory(typeof(FasterGameLoadingMod).Assembly, "SoundStarter");
-            }
-            catch (System.InvalidOperationException)
-            {
-                // 補丁類別 "SoundStarter" 尚未被註冊或已經被解除補丁 — 靜默跳過
-            }
+            SoundStarter_Patch.EnsurePatched(harmony);
         });
     }
 

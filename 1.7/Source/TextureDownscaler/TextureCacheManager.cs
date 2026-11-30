@@ -14,6 +14,7 @@ namespace FasterGameLoading;
 public class TextureCacheManager
 {
     // 原始路徑 → 降質快取路徑的對照表（會透過 Scribe 持久化）。
+    // 刻意維持 Ordinal：快取檔名是原始路徑字面的雜湊，若對照表忽略大小寫，不同拼法會命中同一筆卻算出不同檔名而被誤判過期。
     internal Dictionary<string, string> resizedTextureCache = new(StringComparer.Ordinal);
 
     /// <summary>

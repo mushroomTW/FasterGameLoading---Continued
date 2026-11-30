@@ -21,4 +21,20 @@ public class TextureResizeTests
         // 驗證結構體欄位可存取（編譯層面）
         Assert.That(candidate, Is.Not.Null);
     }
+
+    [Test]
+    public void DrainRemainingReads_WaitsForPendingAndFaultedTasksWithoutThrowing()
+    {
+        var method = typeof(TextureResize).GetMethod("DrainRemainingReads", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.That(method, Is.Not.Null);
+
+        var tcs = new System.Threading.Tasks.TaskCompletionSource<byte[]>();
+        var faulted = System.Threading.Tasks.Task.FromException<byte[]>(new InvalidOperationException("read failed"));
+        var reads = new[] { tcs.Task, faulted, null };
+        tcs.SetResult([1, 2, 3]);
+
+        Assert.DoesNotThrow(() => method.Invoke(null, new object[] { reads }));
+        Assert.That(reads[0], Is.Null);
+        Assert.That(reads[1], Is.Null);
+    }
 }

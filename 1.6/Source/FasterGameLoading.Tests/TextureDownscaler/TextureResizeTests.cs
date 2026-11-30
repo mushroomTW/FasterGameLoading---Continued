@@ -197,5 +197,21 @@ namespace FasterGameLoading.Tests.TextureDownscaler
             Assert.That(result, Is.False);
             Assert.That(rec, Is.Null);
         }
+
+        [Test]
+        public void DrainRemainingReads_WaitsForPendingAndFaultedTasksWithoutThrowing()
+        {
+            var method = typeof(TextureResize).GetMethod("DrainRemainingReads", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+
+            var tcs = new System.Threading.Tasks.TaskCompletionSource<byte[]>();
+            var faulted = System.Threading.Tasks.Task.FromException<byte[]>(new InvalidOperationException("read failed"));
+            var reads = new[] { tcs.Task, faulted, null };
+            tcs.SetResult(new byte[] { 1, 2, 3 });
+
+            Assert.DoesNotThrow(() => method.Invoke(null, new object[] { reads }));
+            Assert.That(reads[0], Is.Null);
+            Assert.That(reads[1], Is.Null);
+        }
     }
 }

@@ -228,4 +228,49 @@ public class AccessTools_AllTypes_PatchTests
     {
         throw new ReflectionTypeLoadException([], []);
     }
+
+    [Test]
+    public void StoreTypes_DoesNotOverwriteSameCountCache()
+    {
+        var storeMethod = typeof(AccessTools_AllTypes_Patch).GetMethod("StoreTypes", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.That(storeMethod, Is.Not.Null);
+
+        var firstList = new List<Type> { typeof(string) };
+        var secondList = new List<Type> { typeof(int) };
+        storeMethod.Invoke(null, new object[] { firstList, 10, 2 });
+        storeMethod.Invoke(null, new object[] { secondList, 10, 2 });
+
+        Assert.That(AllTypesCachedField.GetValue(null), Is.SameAs(firstList));
+    }
+
+    [TestCase(9, 5)]
+    [TestCase(10, 1)]
+    public void StoreTypes_DoesNotOverwriteNewerCacheWithOlderSnapshot(int staleAssemblies, int staleDynamicTypes)
+    {
+        var storeMethod = typeof(AccessTools_AllTypes_Patch).GetMethod("StoreTypes", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.That(storeMethod, Is.Not.Null);
+
+        var newerList = new List<Type> { typeof(string) };
+        var staleList = new List<Type> { typeof(int) };
+        storeMethod.Invoke(null, new object[] { newerList, 10, 2 });
+        storeMethod.Invoke(null, new object[] { staleList, staleAssemblies, staleDynamicTypes });
+
+        Assert.That(AllTypesCachedField.GetValue(null), Is.SameAs(newerList));
+        Assert.That(CachedAssembliesCountField.GetValue(null), Is.EqualTo(10));
+        Assert.That(CachedDynamicTypeCountField.GetValue(null), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void StoreTypes_OverwritesWithNewerSnapshot()
+    {
+        var storeMethod = typeof(AccessTools_AllTypes_Patch).GetMethod("StoreTypes", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.That(storeMethod, Is.Not.Null);
+
+        var olderList = new List<Type> { typeof(string) };
+        var newerList = new List<Type> { typeof(int) };
+        storeMethod.Invoke(null, new object[] { olderList, 10, 2 });
+        storeMethod.Invoke(null, new object[] { newerList, 10, 3 });
+
+        Assert.That(AllTypesCachedField.GetValue(null), Is.SameAs(newerList));
+    }
 }

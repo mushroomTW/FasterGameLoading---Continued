@@ -67,15 +67,7 @@ namespace FasterGameLoading
                     delayedActions.StopAllCoroutines();
                     delayedActions.ClearQueues();
                 }
-                try
-                {
-                    SoundStarter_Patch.ResetUnpatchedStatus();
-                    harmony.PatchCategory("SoundStarter");
-                }
-                catch (System.InvalidOperationException)
-                {
-                    // 補丁類別 "SoundStarter" 尚未被註冊或已經被解除補丁 — 靜默跳過
-                }
+                SoundStarter_Patch.EnsurePatched(harmony);
             });
         }
 

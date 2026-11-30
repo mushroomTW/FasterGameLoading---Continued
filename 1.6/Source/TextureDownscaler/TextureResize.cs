@@ -174,12 +174,35 @@ namespace FasterGameLoading
             }
             finally
             {
-                // 放棄整批時也要等背景寫入結束，否則重建交易清掉暫存目錄後仍有檔案寫進去。
+                // 放棄整批時也要等背景寫入與預讀結束，否則重建交易清掉暫存目錄後仍有 I/O 進行。
                 while (writes.Count > 0) Finish(writes.Dequeue());
+                DrainRemainingReads(reads);
             }
 
             if (fatal != null) ExceptionDispatchInfo.Capture(fatal).Throw();
             return resizedCount;
+        }
+
+        private static void DrainRemainingReads(Task<byte[]>[] reads)
+        {
+            var pending = new List<Task>();
+            for (int i = 0; i < reads.Length; i++)
+            {
+                if (reads[i] != null)
+                {
+                    pending.Add(reads[i]);
+                    reads[i] = null;
+                }
+            }
+            if (pending.Count is 0) return;
+            try
+            {
+                Task.WaitAll(pending.ToArray());
+            }
+            catch (AggregateException)
+            {
+                // ReadOriginalBytes 已捕捉預期的讀取例外；其餘例外不應覆蓋原本的致命錯誤。
+            }
         }
 
         private static void ScheduleReadsAhead(Task<byte[]>[] reads, List<TextureResizeCandidate> candidates, int startIndex)

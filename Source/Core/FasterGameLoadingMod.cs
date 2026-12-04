@@ -1,0 +1,96 @@
+﻿using HarmonyLib;
+using UnityEngine;
+using Verse;
+
+namespace FasterGameLoading;
+
+/// <summary>
+/// FasterGameLoading 模組的進入點。
+/// 初始化 Harmony patch、設定、延遲動作管理器，並註冊快取重置回呼。
+/// </summary>
+public class FasterGameLoadingMod : Mod
+{
+    /// <summary>
+    /// 模組目前執行的單例實例。
+    /// </summary>
+    public static FasterGameLoadingMod Instance { get; private set; }
+
+    /// <summary>
+    /// 本模組使用的 Harmony 實例。
+    /// </summary>
+    public static Harmony harmony { get; private set; }
+
+    /// <summary>
+    /// 模組設定實例。
+    /// </summary>
+    public static FasterGameLoadingSettings settings { get; private set; }
+
+    /// <summary>
+    /// 延遲動作管理器實例。
+    /// </summary>
+    public static DelayedActions delayedActions { get; private set; }
+
+    /// <summary>
+    /// 降質紋理快取管理器。
+    /// </summary>
+    public TextureCacheManager CacheManager { get; private set; }
+
+    /// <summary>
+    /// 紋理降質調度器。
+    /// </summary>
+    public TextureResize Resizer { get; private set; }
+
+    public FasterGameLoadingMod(ModContentPack pack) : base(pack)
+    {
+        Instance = this;
+        CacheManager = new TextureCacheManager();
+        Resizer = new TextureResize(CacheManager);
+
+        var gameObject = new GameObject("FasterGameLoadingMod");
+        Object.DontDestroyOnLoad(gameObject);
+        delayedActions = gameObject.AddComponent<DelayedActions>();
+        settings = this.GetSettings<FasterGameLoadingSettings>();
+
+        harmony = new Harmony("FasterGameLoadingMod");
+        // 須在查詢提早載入排除名單之前：HAR 是否讓開取決於這個 patch 是否套用成功。
+        AlienRaceGraphicsHookGate.TryPatch(harmony);
+
+        // 背景預先解碼原版音效，主執行緒解析音效時直接命中快取
+        CoreSoundPrewarmer.Start();
+        Application.quitting += CoreSoundPrewarmer.Cancel;
+
+        // 背景預載入所有類型，以加速後續的 AccessTools.AllTypes() 呼叫
+        AccessTools_AllTypes_Patch.Preload();
+        if (FasterGameLoadingSettings.TypeLookupCache)
+        {
+            // Mod 建構子在載入事件緒上執行：所有 mod 組件都已載入、Def／Patch XML 尚未解析，
+            // 此時預熱才能讓 XML 解析階段大量的完整型別名稱查詢直接命中。
+            GenTypes_GetTypeInAnyAssemblyInt_Patch.WarmupFullNames(TypeLookupCache.SearchAssemblies());
+        }
+        harmony.PatchAll(typeof(FasterGameLoadingMod).Assembly);
+
+        // 註冊執行個體層級的快取清理（在語言切換時由 SessionLifecycle.Raise(LifecyclePhase.LanguageReloading) 觸發）
+        SessionLifecycle.On(LifecyclePhase.LanguageReloading, () =>
+        {
+            CoreSoundPrewarmer.Cancel();
+            if (delayedActions) // 利用 Unity Object 的隱式 bool 轉型檢查，防範 GameObject 銷毀時的異常
+            {
+                // 不重啟提早載入：切換語言的重載交給原版流程（見 EarlyModContentLoader.Update 的說明）。
+                delayedActions.StopAllCoroutines();
+                delayedActions.ClearQueues();
+            }
+            SoundStarter_Patch.EnsurePatched(harmony);
+        });
+    }
+
+    public override string SettingsCategory()
+    {
+        return "FGL_ModName".Translate();
+    }
+
+    public override void DoSettingsWindowContents(Rect inRect)
+    {
+        base.DoSettingsWindowContents(inRect);
+        FasterGameLoadingSettings.DoSettingsWindowContents(inRect);
+    }
+}

@@ -40,7 +40,7 @@ coverage.cobertura.xml
 *.pdb
 
 # 遊戲內測試 mod 的建置產物（開發用，不隨模組發布）
-*/Source/FasterGameLoading.InGameTests/Mod/Assemblies/
+Source/FasterGameLoading.InGameTests/Mod/Assemblies/
 
 # ============================================================
 # 專案本機檔案（不上傳至倉庫）

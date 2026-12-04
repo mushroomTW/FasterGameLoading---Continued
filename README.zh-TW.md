@@ -1,62 +1,160 @@
 # Faster Game Loading - Continued
 
-[![RimWorld 1.6 | 1.7](https://img.shields.io/badge/RimWorld-1.6%20%7C%201.7-brightgreen.svg)](http://rimworldgame.com/)
+[![RimWorld 1.7](https://img.shields.io/badge/RimWorld-1.7-brightgreen.svg)](http://rimworldgame.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20Traditional%20Chinese%20%7C%20Simplified%20Chinese%20%7C%20RU-orange.svg)
 
 [English](README.md) | 繁體中文
 
-讓 RimWorld 在大型模組清單下更快進入主選單。本模組降低 XML 載入、反射、紋理與圖集處理的啟動成本，不改變遊戲玩法或存檔資料。
+讓 RimWorld 1.7 在大型模組清單下更快進入主選單。本模組降低 XML 載入、反射、音效解碼、紋理與圖集處理的啟動成本，不改變遊戲玩法或存檔資料。
 
 原始模組作者為 [Taranchuk](https://github.com/Taranchuk/FasterGameLoading)；本專案是持續維護的分支，加入相容性修正與效能改進。
 
-## 版本
-
-RimWorld 1.6 與 1.7 使用不同的引擎，因此各自有獨立的建置與說明文件：
-
-| 遊戲版本 | 執行環境 | 說明文件 |
-| --- | --- | --- |
-| RimWorld 1.6 | Unity / Mono（.NET Framework 4.7.2） | [1.6 README](1.6/README.zh-TW.md) |
-| RimWorld 1.7 | Waylith / .NET 10 | [1.7 README](1.7/README.zh-TW.md) |
-
-各版 README 涵蓋該版本的啟動流程、功能、實測、相容性、建議設定與建置方式。RimWorld 會自動載入對應版本的資料夾，不需要自己選擇。
-
-## 安裝
-
 > [!IMPORTANT]
-> 需要 RimWorld 1.6 或 1.7 以及 [Harmony](https://github.com/pardeike/HarmonyRimWorld/releases/latest)。請把本模組放在 Harmony 之後載入。
+> 需要 RimWorld 1.7 以及 [Harmony](https://github.com/pardeike/HarmonyRimWorld/releases/latest)。請把本模組放在 Harmony 之後載入。
 
 - **Steam 工作坊**：在[工作坊頁面](https://steamcommunity.com/sharedfiles/filedetails/?id=3652938473)訂閱。
 - **手動安裝**：下載或 clone 本儲存庫到 `RimWorld/Mods/` 資料夾，再於遊戲內的模組清單啟用 **Faster Game Loading - Continued**。
 
-所有選項都在 `選項 → 模組設定 → 更快的遊戲載入 - Continued`。大多數玩家保持預設即可；請參考對應遊戲版本 README 中的建議設定。
+所有選項都在 `選項 → 模組設定 → 更快的遊戲載入 - Continued`。大多數玩家保持預設即可。
 
-## 專案結構
+RimWorld 1.7 運行於 Waylith（.NET 10）引擎，本身已內建模組紋理預取、按需上傳紋理與磁碟圖集快取。本模組專注於剩餘的啟動瓶頸：提早載入模組內容、平行 XML 解析、背景原版音效預熱、型別查詢快取、靜態圖集裁切與去重、延後音效解析，以及手動縮小紋理快取。
 
-```text
-FasterGameLoading/
-├── About/                         # 模組中繼資料、預覽圖與工作坊 ID
-├── 1.6/                           # RimWorld 1.6（.NET Framework 4.7.2）
-│   ├── Assemblies/                # 編譯後的 DLL
-│   ├── LanguageData/              # 翻譯 XML 檔（EN、zh-TW、zh-CN、RU）
-│   ├── Source/                    # 1.6 原始碼
-│   ├── README.md                  # 1.6 說明文件（英文）
-│   └── README.zh-TW.md            # 1.6 說明文件（繁體中文）
-├── 1.7/                           # RimWorld 1.7（.NET 10）
-│   ├── Assemblies/                # 編譯後的 DLL
-│   ├── LanguageData/              # 翻譯 XML 檔（EN、zh-TW、zh-CN、RU）
-│   ├── Source/                    # 1.7 原始碼（獨立維護）
-│   ├── README.md                  # 1.7 說明文件（英文）
-│   └── README.zh-TW.md            # 1.7 說明文件（繁體中文）
-├── SteamDescriptions/             # Steam 工作坊說明的原始檔
-├── LICENSE
-├── README.md
-└── README.zh-TW.md
+## 啟動流程
+
+```mermaid
+graph TD
+    A[遊戲啟動] --> B[載入組件]
+    B --> C[Mod 建構子<br/>預熱型別查詢快取]
+    C --> S[原版音檔<br/>在背景執行緒解碼]
+    C --> D[XML / Defs<br/>載入執行緒]
+    C --> E[提早載入模組內容<br/>主執行緒，與 XML / Defs 重疊]
+    D --> F[其餘模組內容<br/>若已建立則使用縮小紋理快取]
+    E --> F
+    F --> G[解析圖形與圖示<br/>音效定義排入佇列]
+    G --> H[靜態建構子]
+    H --> I[烘焙靜態圖集<br/>裁切並略過重複]
+    I --> J[主選單]
+    I --> K[延後協程開始<br/>不必等待讀檔]
+    K --> L[解析其餘音效定義<br/>先前播放過的音效會即時解析]
+    S -.-> L
 ```
 
-RimWorld 依執行中的版本選擇 `1.6/` 或 `1.7/`，所以各版建置都把 DLL 輸出到其 `Source/` 旁的 `Assemblies/` 資料夾。建置與測試指令請見各版 README。
+使用預設設定時，模組內容、圖形、圖示與靜態圖集都會在主選單出現前準備好，只有音效定義在主選單出現後才完成；由於原版音檔已在背景解碼，它們幾乎立即完成。延後協程由啟動回呼啟動，因此會在顯示主選單時執行，不必等到讀取存檔。縮小紋理快取需用 **縮小紋理** 工具手動建立，之後的啟動才會使用。
 
-各版本只載入自己的 `LanguageData/`；1.7 的翻譯不包含僅適用於 1.6 的延遲圖形和圖示載入、自適應圖集烘焙與較快的圖集壓縮。
+## 功能
+
+預設開啟：
+
+- **提早載入模組內容**：在 RimWorld 正常的 `ReloadContentInt` 輪到各模組之前，利用載入過程中的空檔處理待載入的模組內容。它要等所有 Mod 建構子都執行完（在 `LoadModXML` 時）才開始，因此 FGL 與其他模組的 Harmony 補丁都已套用到提早載入的內容。`PlayDataLoader.Loaded` 為 true 後就停止，切換語言時也不會重新啟動。若提早載入尚未完成，RimWorld 在 PlayData 載入失敗後自動重試時，FGL 會丟棄舊佇列並依目前的模組清單重建。每幀的時間預算是在模組之間檢查，所以單一大型模組仍可能佔用較長的一幀。
+- **多執行緒預載入**：平行載入 XML 資源，同時保留 RimWorld 原本的載入資料夾覆寫順序。它也會預熱原版音效：RimWorld 1.7 在第一次解析音效定義時，會在主執行緒上逐一解碼每個原版音檔，總共約 4 秒，而它自己的預取器不涵蓋這些檔案。模組啟動時，一個背景工作會在主執行緒還在解析 XML 時，把所有原版音檔解碼進引擎的資源快取，之後解析音效定義只需從快取取得。背景解碼使用的執行緒數為 CPU 核心數的一半減一，介於 1 到 4 條之間（例如 4 核心為 1 條、8 核心為 3 條、10 核心以上為 4 條）。它使用引擎的內部方法；若遊戲更新移除了該方法，預熱會略過，RimWorld 照舊自行載入音效。它會解碼所有原版音檔，包括沒有任何音效定義使用的檔案。
+- **型別查詢快取**：在解析 XML 前預熱完整型別名稱，並跨遊戲階段記住已解析的名稱。它遵循 RimWorld 的組件搜尋順序；只有大小寫不同的完整名稱交給 RimWorld 自己不分大小寫的查詢，確保選到同一個型別。模組清單或任何遊戲／模組組件變更時會重新整理，過期的項目則退回 RimWorld 原本的查詢。Harmony 的 `AccessTools.TypeByName` 另有每個遊戲階段的快取。每個組件的型別只列舉一次，並與 `AccessTools.AllTypes` 快取共用；新增組件或動態組件定義了新型別時，該快取會重建。變更後需重新啟動遊戲才生效。
+- **裁切靜態圖集**：RimWorld 會把每張靜態圖集的高度補到 2 的次方，第一次放不下時再加倍，所以大型圖集常有一半是空白列。每張圖集為每一層 mipmap 保留一列空白，高度向上取整，讓每一層 mipmap 都是 8 像素的倍數以利區塊壓縮。每張紋理的像素位置不變，裁切後的圖集也沿用原頁面的取樣設定（過濾、環繞模式、各向異性、mip 偏移）。適用於 RimWorld 原本的烘焙。記憶體用量會降低，冷烘焙（尚無磁碟圖集快取）也會更快。變更後需重新啟動遊戲才生效。
+- **略過重複的圖集紋理**：RimWorld 會把可搬運建築的紋理同時排入 Building、Item 與 Misc 三組圖集。當紋理也排入了 Building，且它在所有排入群組中的遮罩狀態一致時，略過 Item 與 Misc 的副本。遮罩狀態互相衝突的副本會保留，避免跨群組查詢時選到錯誤的遮罩。RimWorld 的「found in another atlas group」警告只對被移除的副本靜音。變更後需重新啟動遊戲才生效。
+
+一律開啟（沒有設定項）：
+
+- **延後解析音效**：RimWorld 的音效定義（`SubSoundDef`）解析會排入佇列，在主選單出現後由延後協程完成。音效定義尚未解析前就被要求播放的音效（例如主選單的滑過或點擊）會當場解析再播放，所以主選單的介面音效一開始就能使用。在主執行緒以外發出的請求，或音效定義尚未排入佇列（例如切換語言重新載入期間）的請求，會照舊略過。進入世界時，剩下的音效會立即解析。
+
+預設關閉：
+
+- **啟用詳細日誌**：輸出除錯訊息。若遊戲啟動時就已開啟，第一次啟動後還會記錄主選單出現後，全部延後工作多久後完成（主選單前就完成的工作記為 +0.0 s），例如 `[FasterGameLoading] Startup timing after the main menu appeared: all deferred work done +3.0 s.` 也會記錄音效預熱解碼了多少個原版音檔、花了多久，以及失敗幾個。不包含到主選單為止的載入時間。遊戲不經主選單直接進入地圖時不會記錄，切換語言也不會再記錄一次。
+
+手動工具：
+
+- **縮小紋理**：顯示載入畫面，把高解析度紋理縮小後存進獨立的快取（分多次減半以避免鋸齒）。原始模組檔案永遠不會被修改。官方內容與其他打包在 `Assets.zip` 的紋理，以及設定了 `borderMipMaps` 或 `uncompressed` 的圖形紋理不會縮小。快取的紋理經由 RimWorld 1.7 自己的紋理檔載入流程載入，與原始檔走同一條路徑，因此有相同的過濾、mipmap 與壓縮，也會使用它的壓縮紋理快取；包含這些紋理的圖集仍能從 RimWorld 的圖集磁碟快取載入。原始檔的讀取，以及快取 PNG 的編碼與寫入都在背景執行緒進行；只有解碼與 GPU 縮放在主執行緒執行。背景編碼的 PNG 會維持與 RimWorld 貼圖編碼相同的像素列方向。模組清單變更時，仍在使用中的模組的快取項目會保留；若之後新增或修改了會變更貼圖設定（例如 `borderMipMaps` 或 `uncompressed`）的模組，建議清除或重新建立縮小紋理快取。重建時要等每個新檔案都就位才取代舊快取；任何快取檔寫入失敗，或完全沒有寫入任何檔案時，保留舊快取。如果已經在用 Graphics Settings+ 或 RimSort Optimize Texture，通常不需要這項工具。由 Graphics Settings+ 載入紋理時無法使用此工具，按鈕也會隱藏。
+- **清除紋理快取**：顯示載入畫面並移除已快取的縮小紋理，下次啟動改用原始紋理。
+
+> [!NOTE]
+> 啟動時短暫沒有回應可能是正常的，模組清單越大越明顯。尚未解析的音效定義會在第一次播放時解析，所以主選單不會沒有聲音。
+> 縮小紋理快取可以在模組設定中清除。
+> 翻譯提供英文、簡體中文、繁體中文與俄文。其他語言以及翻譯中缺少的鍵，會透過 RimWorld 自己的翻譯查詢退回英文，因此開啟開發者模式時會顯示 RimWorld 的偽翻譯（帶重音符號的）英文，也就是它標示未翻譯文字的方式。
+
+## 實測啟動時間
+
+在 RimWorld 1.7.4998 上以 33 個模組量測（Core、5 個 DLC、Harmony、Loading Progress 與 Vanilla Expanded 系列）。各 3 次，秒數來自 Loading Progress，從它第一次顯示載入畫面起算；「主選單後」是 **啟用詳細日誌** 記錄的延後工作。除非另外註明，引擎的貼圖快取都已建立，這也是玩家平常的情況。各組沒有交錯執行，機器約有 1.5 秒的漂移，小於這個幅度的差異不能當作結論。
+
+| 設定 | 到主選單 | 主選單後 |
+| --- | --- | --- |
+| 不使用 Faster Game Loading | 18.7–19.1 | — |
+| 預設設定 | 14.6–15.6 | +0.0 |
+| 關閉提早載入模組內容 | 16.2–18.1 | +0.0 |
+| 關閉多執行緒預載入（音效預熱也一併關閉） | 16.3–16.9 | +2.0–2.4 |
+
+預設設定在引擎快取尚未建立時（第一次啟動，1 次）為 24.3 秒。只啟用 Core 時，預設設定約為 5.8 秒，快取尚未建立時為 8.4 秒。實際時間取決於模組清單與硬體。
+
+RimWorld 1.7 的紋理按需上傳，原本的 **延遲圖形和圖示載入** 選項已沒有可省的時間，因此移除：開啟時同一份清單到主選單為 15.8–16.5 秒，佇列中的工作仍在主選單前完成。把圖集烘焙移到主選單之後則更差，主選單在 19.7–21.5 秒出現，接著再凍結 3.5–4.8 秒；沒有這個選項時是 15.6–16.2 秒且不凍結。
+
+2026-10-16 在 RimWorld 1.7.4980 rev60，以 Core、Harmony、VEF、VTEXE、Loading Progress、FGL 與測試橋接模組，比較完整型別名稱的同步與背景預熱。暖機後各交錯執行三次，Loading Progress 從載入視窗第一次繪製到主選單的中位數為同步 8.793 秒、背景 8.817 秒；每次 FGL 的選單後工作皆為 +0.0 秒。背景組範圍為 8.335–9.465 秒，因此這份小型模組清單未證實背景型別預熱有收益。這組計時起點也不同，不能直接與前面的表格比較。
+
+因此保留同步型別預熱，讓 XML 解析前快取就已準備好，也省去額外背景工作及並行合併、清理的複雜度。
+
+## 時間省在哪裡
+
+型別查詢快取省去每個型別名稱的重複工作。其他功能做的總工作量和原版相同，只是分散到多個核心、讓兩種工作同時進行、縮小輸入，或把工作移到主選單之後。
+
+符號：`T` = 所有已載入組件中的型別數，`A` = 啟用中的組件數，`U` = 一個遊戲階段中解析的不同型別名稱數，`K` = RimWorld 忽略的命名空間前綴數，`W` = XML 解析的總工作量，`p` = min(CPU 核心數, 8)，`P` = 靜態圖集的像素數，`S` = 原版音效解碼的工作量，`t` = 音效預熱的執行緒數 = CPU 核心數 / 2 − 1，限制在 1 到 4 之間。
+
+| 功能 | 原版 | Faster Game Loading | 節省方式 |
+| --- | --- | --- | --- |
+| 型別查詢快取 | `O(T + U·(K+1)·A)`（假設）：標準 .NET 以每個組件第一次使用時建立的雜湊表回答不分大小寫的查詢，但每次未命中仍要詢問每個組件，接著再對每個命名空間前綴重試；每次啟動都重複。這是標準 .NET 的行為，尚未在 Waylith 的 .NET 分支上驗證；若它仍逐一掃描型別表，原版成本為 `O(U·(K+1)·T)` | `O(T + U)`：啟動時建立一張完整名稱的雜湊表，之後每個名稱只做一次雜湊查詢；上次遊戲階段的短名稱對應可省去前綴重試 | 每個名稱的查詢次數變少（若 Waylith 逐一掃描則為漸近） |
+| 多執行緒預載入（XML） | 經過時間約 `W / 3`：每個模組由呼叫端加 2 條執行緒處理，模組依序處理 | 經過時間約 `W / p`，下限為最大的單一檔案 | 常數倍，實測很小：37 個模組、3,980 個 XML、6 核心時約快 10%–23%（約 0.1–0.25 秒） |
+| 多執行緒預載入（原版音效） | 主執行緒上 `S`，一次一個檔案 | 背景執行緒上約 `S / t`，與 XML 解析重疊 | 移出主執行緒，常數倍 |
+| 提早載入模組內容 | `T_XML + T_content` | 重疊部分約為 `max(T_XML, T_content)` | 重疊 |
+| 裁切靜態圖集 | `O(P)`，高度補到 2 的次方 | `O(P′)`，最多移除約一半的列 | 縮小輸入 |
+| 略過重複的圖集紋理 | 可搬運建築的紋理最多烘焙 3 次 | 只在 Building 烘焙一次 | 縮小輸入 |
+| 縮小紋理（手動） | 以原尺寸解碼並上傳 | 每次減半只剩 1/4 的像素 | 縮小輸入 |
+| 延後音效 | 在主選單前完成 | 同樣的工作，在主選單出現後完成 | 移出到主選單的路徑 |
+
+這些界限說明節省從哪裡來，但無法預測秒數；秒數取決於特定模組清單的 `T`、`U`、`W`、`P` 與 `S` 有多大。RimWorld 在同一遊戲階段內已會快取解析過的型別名稱，並透過區分大小寫的字典解析被忽略命名空間的短名稱，所以只有兩者都未命中的查詢才會走到慢速路徑。延後的工作仍須完成；要量測總啟動時間，請把 **啟用詳細日誌** 記錄的 `Startup timing after the main menu appeared` 加上到達主選單所花的時間。
+
+## 相容性
+
+以下模組有相容處理：
+
+- [Loading Progress](https://github.com/ilyvion/LoadingProgress)
+- [Graphics Settings+](https://github.com/RealTelefonmast/GraphicsSetter)
+- [AyaTweaks](https://gitlab.com/WRelicK/AyaTweaks2.0) / Ayameduki 系列模組
+- [Humanoid Alien Races](https://github.com/erdelf/AlienRaces)
+- [Ancot Library](https://steamcommunity.com/sharedfiles/filedetails/?id=2988801276)
+- [ChezhouLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3595247479)
+- [Pumpkin Library](https://steamcommunity.com/sharedfiles/filedetails/?id=3790461769)
+
+重要行為：
+
+- [Humanoid Alien Races](https://github.com/erdelf/AlienRaces) 會在自己的紋理載入後掃描佇列中種族的紋理變體。Faster Game Loading 會等 Def 參照解析與所有模組內容載入完成後才放行，避免背景解析仍在加入種族時列舉 HAR 的待處理集合，導致 `Collection was modified`，也避免漏掉之後才載入的種族模組的變體。HAR 與依賴它的種族模組仍能提早載入並平行解析 XML。若找不到或無法補丁這個掛鉤，它們會再次被排除在這兩項功能之外。
+- HAR（包括其開發版）與 Ancot 相關的種族模組不會被縮小紋理，以減少 bodyAddon、頭髮、耳朵與多遮罩紋理的問題。[Pumpkin Library](https://steamcommunity.com/sharedfiles/filedetails/?id=3790461769) 在 `TextureOverrideSettings.xml` 中列出、用來取代這些模組紋理的 DDS 紋理包也同樣處理。AyaTweaks 與 Ayameduki 系列模組不提早載入，也不平行解析 XML。
+- 搭配 [ChezhouLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3595247479) 時，Faster Game Loading 防止重複載入同一組 asset bundle 的防護會在 ChezhouLib 的 asset bundle 載入器之前執行。
+
+## 建議設定
+
+大多數玩家從預設設定開始即可。
+
+如果載入仍然很慢：
+
+1. 保持 **提早載入模組內容**、**多執行緒預載入** 與 **型別查詢快取** 開啟。
+2. 紋理量大的大型模組清單，建議優先使用 Graphics Settings+ 或 RimSort Optimize Texture。
+3. 如果沒有使用外部紋理工具，可考慮 FGL 的 **縮小紋理** 工具。
+
+## 從原始碼建置
+
+原始碼位於 `Source/`，建置後的 DLL 輸出到 `Assemblies/`。原始碼目錄包含 `Core/`、`Settings/`、`XMLLoadingCache/`、`EarlyModContentLoading/`、`TextureDownscaler/`、`StaticAtlasOptimizations/`、`DelaySoundLoading/`、`Compatibility/`、`Language/` 與 `Utilities/`，NUnit 單元測試位於 `FasterGameLoading.Tests/`，遊戲內整合測試位於 `FasterGameLoading.InGameTests/`。
+
+1.7 版以 .NET 10 為目標，使用目前的 C# 語言功能與 .NET 10 API 撰寫。RimWorld 1.7 提供 `Krafs.Rimworld.Ref` NuGet 參考套件，因此建置遊戲組件（`Assembly-CSharp.dll`、`UnityStubs.dll`、`Waylith.dll` 等）不再需要本機的 RimWorld 安裝；只有 Harmony 工作坊項目中的 1.7 版 `0Harmony.dll` 仍直接參考。請在儲存庫根目錄執行：
+
+```bash
+dotnet build Source/FasterGameLoading.csproj -c Release
+```
+
+測試使用 .NET 10 上的 NUnit，改以 Microsoft.Testing.Platform 執行：
+
+```bash
+dotnet test --project Source/FasterGameLoading.Tests/FasterGameLoading.Tests.csproj
+```
+
+`global.json` 會啟用 Microsoft.Testing.Platform 的 `dotnet test` 體驗。請在儲存庫根目錄執行上述指令；.NET 10 SDK 必須使用 `--project` 指定專案。這個平台會先執行測試組件的進入點再進行探索，`TestSetup` 才能在探索前註冊組件解析器，於執行期載入遊戲的 `Assembly-CSharp.dll` 與 `UnityStubs.dll`。VSTest 路徑則是在任何測試程式碼執行前就直接反射測試組件，找不到測試並回報「NUnit couldn't find any tests」。`Krafs.Rimworld.Ref` 套件只提供參考組件，遊戲組件並不會出現在測試輸出目錄中，因此必須在執行期從本機 RimWorld 安裝目錄解析載入。組件解析器會比對 `Assembly-CSharp.dll` 的版本，拒絕載入其他 RimWorld 版本的組件，測試不會在錯誤的遊戲版本上靜默通過。
+
+遊戲內整合測試與型別查詢 benchmark 使用固定版本的 DevTools，獨立建置為只供開發的附屬模組；建置方式、Test Explorer／Smoke Test 執行流程及各測試情境見[遊戲內測試說明](Source/FasterGameLoading.InGameTests/README.md)。正式版 `Assemblies/` 不需要 DevTools，NUnit 測試仍使用上面的 `dotnet test` 指令。
 
 ## 致謝與授權
 

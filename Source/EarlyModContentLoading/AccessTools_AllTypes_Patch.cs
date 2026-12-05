@@ -156,8 +156,7 @@ public static class AccessTools_AllTypes_Patch
         int currentCount = assemblies.Length;
         int currentDynamicTypeCount = CountDynamicTypes(assemblies);
 
-        // double-checked locking
-        // 先讀計數再讀清單（與 StoreTypes 的寫入順序相反），避免把舊清單與新計數配對。
+        // 無鎖快速路徑：先讀計數再讀清單（與 StoreTypes 的寫入順序相反），避免把舊清單與新計數配對。
         bool countsMatch = cachedDynamicTypeCount == currentDynamicTypeCount && cachedAssembliesCount == currentCount;
         var cached = allTypesCached;
         if (cached != null && countsMatch)
@@ -165,17 +164,11 @@ public static class AccessTools_AllTypes_Patch
             __result = cached;
             return false;
         }
-        lock (typesLock)
-        {
-            cached = allTypesCached;
-            if (cached != null && cachedAssembliesCount == currentCount && cachedDynamicTypeCount == currentDynamicTypeCount)
-            {
-                __result = cached;
-                return false;
-            }
-            StoreTypes(BuildTypeList(assemblies), currentCount, currentDynamicTypeCount);
-            __result = allTypesCached;
-            return false;
-        }
+        // BuildTypeList 會呼叫 Assembly.GetTypes()，可能經 AssemblyResolve 執行其他 mod 的程式碼；
+        // 必須在鎖外列舉，避免持鎖等待其他執行緒而與 StoreTypes 形成死結。
+        var types = BuildTypeList(assemblies);
+        StoreTypes(types, currentCount, currentDynamicTypeCount);
+        __result = allTypesCached ?? types;
+        return false;
     }
 }

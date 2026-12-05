@@ -175,7 +175,12 @@ public class EarlyModContentLoader
     {
         try
         {
-            InvokeReloadContentInt(modToLoad);
+            // 若第三方補丁在提早載入期間呼叫 LongEventHandler.ExecuteWhenFinished，先緩衝到主執行緒，
+            // 避免與 eventThread 併發修改非執行緒安全的 toExecuteWhenFinished。
+            using (LongEventHandler_ExecuteWhenFinished_Patch.EnterMainThreadBufferScope())
+            {
+                InvokeReloadContentInt(modToLoad);
+            }
             ModContentPack_ReloadContentInt_Patch.loadedMods.Add(modToLoad);
         }
         catch (Exception ex)

@@ -47,6 +47,7 @@ public class MainThreadTextureLoaderTests
     {
         originalTimeoutMs = MainThreadTextureLoader.RedirectTimeoutMs;
         originalLoad = MainThreadTextureLoader.LoadOnMainThread;
+        MainThreadTextureLoader.ResetPumpStateForTests();
         MainThreadTextureLoader.RedirectTimeoutMs = TestTimeoutMs;
         loaderCalls = 0;
     }
@@ -55,6 +56,7 @@ public class MainThreadTextureLoaderTests
     public void TearDown()
     {
         MainThreadTextureLoader.Drain();
+        MainThreadTextureLoader.ResetPumpStateForTests();
         MainThreadTextureLoader.RedirectTimeoutMs = originalTimeoutMs;
         MainThreadTextureLoader.LoadOnMainThread = originalLoad;
     }
@@ -152,5 +154,78 @@ public class MainThreadTextureLoaderTests
         Assert.That(Task.WaitAll([first, second], TimeSpan.FromSeconds(2)), Is.True);
         Assert.That(loaderCalls, Is.EqualTo(2));
         Assert.That(maxDepth, Is.EqualTo(1), "已在泵送中時再次呼叫必須直接返回。");
+    }
+
+    [Test]
+    public void Load_AfterTimeout_FastFailsSubsequentLoadsUntilDrainRecovers()
+    {
+        var expected = NewDetachedTexture();
+        UseLoader(_ => expected);
+
+        // 第一筆逾時並標記本輪泵送停擺
+        Assert.That(MainThreadTextureLoader.Load(new FakeVirtualFile("stall1.png")), Is.Null);
+
+        // 後續多筆請求在 Drain() 尚未執行前應立即快速失敗，不再每張各等一個 RedirectTimeoutMs
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.That(MainThreadTextureLoader.Load(new FakeVirtualFile($"stall{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}.png")), Is.Null);
+        }
+        watch.Stop();
+        Assert.That(watch.ElapsedMilliseconds, Is.LessThan(TestTimeoutMs), "泵送停擺後不應每張貼圖都再等待一次完整逾時。");
+
+        // 主執行緒恢復呼叫 Drain() 後應自動解除熔斷
+        MainThreadTextureLoader.Drain();
+        Assert.That(LoadWhilePumping("recovered.png"), Is.SameAs(expected));
+    }
+
+    [Test]
+    public void Load_WhenPumpInactivePastTimeout_FastFailsWithoutWaiting()
+    {
+        MainThreadTextureLoader.RedirectTimeoutMs = 60;
+        UseLoader(_ => NewDetachedTexture());
+
+        MainThreadTextureLoader.Drain();
+#pragma warning disable S2925 // 模擬主執行緒超過逾時上限未再呼叫 Drain()
+        Thread.Sleep(100);
+#pragma warning restore S2925
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = MainThreadTextureLoader.Load(new FakeVirtualFile("inactive.png"));
+        watch.Stop();
+
+        Assert.That(result, Is.Null);
+        Assert.That(watch.ElapsedMilliseconds, Is.LessThan(50), "泵送停擺超過逾時上限時應直接放棄，不需再等一次逾時。");
+        Assert.That(MainThreadTextureLoader.PendingCount, Is.Zero);
+    }
+
+    [Test]
+    public void Drain_WhenSingleDrainExceedsTimeout_RefreshesTimestampAndDoesNotFalseStall()
+    {
+        MainThreadTextureLoader.RedirectTimeoutMs = 80;
+        var firstTex = NewDetachedTexture();
+        var secondTex = NewDetachedTexture();
+        int call = 0;
+        UseLoader(_ =>
+        {
+            if (Interlocked.Increment(ref call) is 1)
+            {
+#pragma warning disable S2925 // 模擬單次 Drain 處理耗時超過 RedirectTimeoutMs
+                Thread.Sleep(110);
+#pragma warning restore S2925
+                return firstTex;
+            }
+            return secondTex;
+        });
+
+        // 先送入一筆慢速請求並由主執行緒 Drain 消費（耗時 > RedirectTimeoutMs）
+        var first = Task.Run(() => MainThreadTextureLoader.Load(new FakeVirtualFile("slow1.png")));
+        Assert.That(SpinWait.SpinUntil(() => MainThreadTextureLoader.PendingCount is 1, TimeSpan.FromSeconds(2)), Is.True);
+        MainThreadTextureLoader.Drain();
+        Assert.That(first.Wait(TimeSpan.FromSeconds(2)), Is.True);
+        Assert.That(first.Result, Is.SameAs(firstTex));
+
+        // Drain 剛完成時時間戳已刷新，下一筆請求不應被誤判停擺而直接回傳 null
+        Assert.That(LoadWhilePumping("after-slow-drain.png"), Is.SameAs(secondTex));
     }
 }

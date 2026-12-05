@@ -273,4 +273,45 @@ public class AccessTools_AllTypes_PatchTests
 
         Assert.That(AllTypesCachedField.GetValue(null), Is.SameAs(newerList));
     }
+
+    private static int getTypesCallbackTriggered;
+    private static bool backgroundStoreCompletedDuringEnumeration;
+
+    [Test]
+    public void Prefix_DoesNotHoldTypesLockDuringTypeEnumeration()
+    {
+        // 若 Prefix 在持有 typesLock 期間呼叫 BuildTypeList，反射期間觸發其他執行緒存取 StoreTypes 會死結。
+        getTypesCallbackTriggered = 0;
+        backgroundStoreCompletedDuringEnumeration = false;
+
+        var getTypesMethod = AccessTools.Method(typeof(AccessTools), nameof(AccessTools.GetTypesFromAssembly));
+        var testHarmony = new Harmony("FasterGameLoading.Tests.PrefixLockOrder");
+        testHarmony.Patch(getTypesMethod, prefix: new HarmonyMethod(AccessTools.Method(typeof(AccessTools_AllTypes_PatchTests), nameof(Prefix_TriggerConcurrentStoreTypes))));
+
+        try
+        {
+            IEnumerable<Type> result = null;
+            Assert.That(AccessTools_AllTypes_Patch.Prefix(ref result), Is.False);
+            Assert.That(getTypesCallbackTriggered, Is.EqualTo(1));
+            Assert.That(backgroundStoreCompletedDuringEnumeration, Is.True, "列舉型別期間不得持有 typesLock，否則另一條執行緒呼叫 StoreTypes 會死結。");
+            Assert.That(result, Is.Not.Null);
+        }
+        finally
+        {
+            testHarmony.UnpatchAll("FasterGameLoading.Tests.PrefixLockOrder");
+        }
+    }
+
+    private static bool Prefix_TriggerConcurrentStoreTypes(Assembly assembly, ref Type[] __result)
+    {
+        // 只在非動態組件觸發：CountDynamicTypes 只會呼叫動態組件，確保這次驗證確實落在 BuildTypeList 期間。
+        if (!assembly.IsDynamic && Interlocked.CompareExchange(ref getTypesCallbackTriggered, 1, 0) is 0)
+        {
+            var storeMethod = typeof(AccessTools_AllTypes_Patch).GetMethod("StoreTypes", BindingFlags.NonPublic | BindingFlags.Static);
+            var task = Task.Run(() => storeMethod.Invoke(null, new object[] { new List<Type> { typeof(int) }, 1, 0 }));
+            backgroundStoreCompletedDuringEnumeration = task.Wait(TimeSpan.FromSeconds(3));
+        }
+        __result = [];
+        return false;
+    }
 }
